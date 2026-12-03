@@ -1,0 +1,64 @@
+name: Daily blog E2E
+on:
+  schedule:
+    - cron: '17 2 * * *'
+  workflow_dispatch:
+    inputs:
+      demo_regression:
+        description: Run with the Read more regression enabled
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: blog-allure-pages
+  cancel-in-progress: false
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    outputs:
+      report_ready: ${{ steps.upload.outcome == 'success' }}
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - name: Build Docker runner
+        run: docker build -t blog-test-triage .
+      - name: Test and generate Allure
+        env:
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+          GEMINI_MODEL: ${{ vars.GEMINI_MODEL }}
+          TESTED_SHA: ${{ github.sha }}
+          VITE_DEMO_REGRESSION: ${{ inputs.demo_regression && '1' || '0' }}
+        run: |
+          mkdir -p artifacts
+          docker run --rm --init --ipc=host \
+            -e GEMINI_API_KEY -e GEMINI_MODEL -e TESTED_SHA -e GITHUB_REPOSITORY -e VITE_DEMO_REGRESSION \
+            -v "$PWD/artifacts:/app/artifacts" blog-test-triage
+      - name: Stage Allure site
+        if: ${{ !cancelled() && hashFiles('artifacts/current/index.html') != '' }}
+        run: |
+          mkdir -p artifacts/pages
+          cp -a artifacts/current/. artifacts/pages/
+      - name: Upload Allure site
+        id: upload
+        if: ${{ !cancelled() && hashFiles('artifacts/pages/index.html') != '' }}
+        uses: actions/upload-pages-artifact@v4
+        with:
+          path: artifacts/pages/
+  publish:
+    needs: test
+    if: ${{ !cancelled() && needs.test.outputs.report_ready == 'true' }}
+    runs-on: ubuntu-latest
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - uses: actions/deploy-pages@v4
+        id: deployment
