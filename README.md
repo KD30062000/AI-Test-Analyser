@@ -2,6 +2,8 @@
 
 AI-assisted diagnosis for frontend test failures. Playwright tests a small React blog in Docker. When a test fails, Gemini receives the assertion, the failure screenshot when available, and the source code from the same checkout. Its diagnosis appears directly on the failed test's Allure page.
 
+[View live Allure report](https://kd30062000.github.io/AI-Test-Analyser/)
+
 ## Controlled regression demo
 
 The demo disables the **Read more** click handler. Playwright reports that the post stayed collapsed, and Gemini identifies the disabled handler in `src/main.jsx`.
